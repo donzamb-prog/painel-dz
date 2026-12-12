@@ -1,10 +1,12 @@
 const STORAGE_KEY = "dz_gestao_pessoal_v2";
+const SHEETS_API_URL = "https://script.google.com/macros/s/AKfycbwJ9FIsP-d20gXgr04gFOSWi_fI_xAZNWGXjlh4rjVeRKcPqmu8OKLoonK0WSXm1gVg/exec";
+const SHEETS_TOKEN = "4325";
 
 const MESES_NOMES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
 
 const DEFAULT_DATA = {
+  updatedAt: 0,
   rendas: { "2026-12": 0 },
-  // Apenas contas fixas reais (os cartões ficam todos em cartoesConfig)
   contasFixas: [
     { id: "c1", nome: "DZ", diaVcto: 1, valor: 0, obs: "" },
     { id: "c2", nome: "MISSÕES", diaVcto: 1, valor: 0, obs: "" },
@@ -20,7 +22,6 @@ const DEFAULT_DATA = {
       "c7": { pago: true, dataPgto: "11" }
     }
   },
-  // Os 7 cartões configurados e 100% editáveis
   cartoesConfig: [
     { id: "card_carrefour", nome: "CARREFOUR 1127", diaVcto: 3, melhorDia: 28, poucoUsado: false },
     { id: "card_hipercard", nome: "HIPERCARD", diaVcto: 8, melhorDia: 1, poucoUsado: false },
@@ -31,11 +32,8 @@ const DEFAULT_DATA = {
     { id: "card_top", nome: "TOP", diaVcto: 1, melhorDia: 24, poucoUsado: true }
   ],
   comprasCartao: [
-    // Atacadão
     { id: "cc1", cartaoId: "card_atacadao", desc: "ANUIDADE", valorParcela: 13.99, parcelas: 1, inicioMes: "2026-12", recorrente: true },
-    // Hipercard (lançamento base inicial, pode detalhar/editar como quiser)
     { id: "cc_hip1", cartaoId: "card_hipercard", desc: "Fatura / Parcelas Hipercard", valorParcela: 801.76, parcelas: 1, inicioMes: "2026-12", recorrente: false },
-    // Bradesco
     { id: "cc2", cartaoId: "card_bradesco", desc: "Seguro Super protegido", valorParcela: 9.99, parcelas: 1, inicioMes: "2026-12", recorrente: true },
     { id: "cc3", cartaoId: "card_bradesco", desc: "Google AI PLUS (14,99 até Dez/26)", valorParcela: 14.99, parcelas: 1, inicioMes: "2026-12", recorrente: true },
     { id: "cc4", cartaoId: "card_bradesco", desc: "Google One 200 GB", valorParcela: 14.99, parcelas: 1, inicioMes: "2026-12", recorrente: true },
@@ -43,7 +41,6 @@ const DEFAULT_DATA = {
     { id: "cc6", cartaoId: "card_bradesco", desc: "05/05 Dentista", valorParcela: 174.24, parcelas: 12, inicioMes: "2026-08", recorrente: false },
     { id: "cc7", cartaoId: "card_bradesco", desc: "11/11 Styllus Acessórios capas/película", valorParcela: 40.00, parcelas: 2, inicioMes: "2026-12", recorrente: false },
     { id: "cc8", cartaoId: "card_bradesco", desc: "11/12 MI Carregador portátil e reg. pressão", valorParcela: 187.99, parcelas: 1, inicioMes: "2026-12", recorrente: false },
-    // Carrefour
     { id: "cc9", cartaoId: "card_carrefour", desc: "Anuidade", valorParcela: 16.99, parcelas: 1, inicioMes: "2026-12", recorrente: true },
     { id: "cc10", cartaoId: "card_carrefour", desc: "Seguro", valorParcela: 9.90, parcelas: 1, inicioMes: "2026-12", recorrente: true },
     { id: "cc11", cartaoId: "card_carrefour", desc: "Contribuição IBMSP Desafio", valorParcela: 35.00, parcelas: 1, inicioMes: "2026-12", recorrente: true },
@@ -107,6 +104,125 @@ let mostrarTodosCartoes = false;
 let cofreDesbloqueado = false;
 let cofrePinAtual = "";
 let cofreNotasCache = [];
+let syncTimer = null;
+
+// ==================== INDICADOR VISUAL E SYNC GOOGLE SHEETS ====================
+function initSyncBadge() {
+  const btnBackup = document.getElementById("btnBackup");
+  if (!btnBackup || document.getElementById("syncStatusBadge")) return;
+
+  const badge = document.createElement("span");
+  badge.id = "syncStatusBadge";
+  badge.title = "Clique para forçar sincronização agora";
+  badge.style.cssText = `
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    color: #fff;
+    cursor: pointer;
+    margin-right: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  `;
+  badge.textContent = "⏳ Conectando...";
+  badge.onclick = () => pullFromSheets(true);
+  btnBackup.parentNode.insertBefore(badge, btnBackup);
+}
+
+function setSyncStatus(status) {
+  const badge = document.getElementById("syncStatusBadge");
+  if (!badge) return;
+  if (status === "saving") {
+    badge.textContent = "⏳ Salvando...";
+    badge.style.background = "rgba(245, 158, 11, 0.35)";
+  } else if (status === "loading") {
+    badge.textContent = "⏳ Buscando...";
+    badge.style.background = "rgba(59, 130, 246, 0.35)";
+  } else if (status === "ok") {
+    badge.textContent = "☁️ Sincronizado";
+    badge.style.background = "rgba(16, 185, 129, 0.35)";
+  } else if (status === "offline") {
+    badge.textContent = "📴 Offline";
+    badge.style.background = "rgba(239, 68, 68, 0.35)";
+  }
+}
+
+async function pushToSheets() {
+  if (!navigator.onLine) {
+    setSyncStatus("offline");
+    return;
+  }
+  setSyncStatus("saving");
+  try {
+    const res = await fetch(SHEETS_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ token: SHEETS_TOKEN, state })
+    });
+    const json = await res.json();
+    if (json && json.ok) {
+      setSyncStatus("ok");
+    } else {
+      setSyncStatus("offline");
+    }
+  } catch (e) {
+    setSyncStatus("offline");
+  }
+}
+
+async function pullFromSheets(manual = false) {
+  if (!navigator.onLine) {
+    setSyncStatus("offline");
+    return;
+  }
+  setSyncStatus("loading");
+  try {
+    const url = `${SHEETS_API_URL}?token=${encodeURIComponent(SHEETS_TOKEN)}&t=${Date.now()}`;
+    const res = await fetch(url);
+    const remoteState = await res.json();
+
+    if (remoteState && remoteState.erro) {
+      setSyncStatus("offline");
+      if (manual) alert("Erro de permissão na planilha: " + remoteState.erro);
+      return;
+    }
+
+    // Se a planilha ainda estiver vazia, envia os dados atuais deste aparelho
+    if (!remoteState || !remoteState.contasFixas) {
+      await pushToSheets();
+      return;
+    }
+
+    const remoteTime = Number(remoteState.updatedAt || 0);
+    const localTime = Number(state.updatedAt || 0);
+
+    if (remoteTime > localTime) {
+      state = remoteState;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Se o cofre estava aberto e recebeu atualização da nuvem, re-descriptografa
+      if (cofreDesbloqueado && cofrePinAtual && state.cofreNotasCriptografadas) {
+        try {
+          cofreNotasCache = await decryptCofreData(state.cofreNotasCriptografadas, cofrePinAtual);
+        } catch (_) {
+          cofreDesbloqueado = false;
+        }
+      }
+      renderAll();
+      setSyncStatus("ok");
+      if (manual) alert("Dados atualizados a partir da planilha!");
+    } else if (localTime > remoteTime) {
+      await pushToSheets();
+    } else {
+      setSyncStatus("ok");
+    }
+  } catch (e) {
+    setSyncStatus("offline");
+  }
+}
 
 function loadState() {
   const raw = localStorage.getItem(STORAGE_KEY);
@@ -118,8 +234,20 @@ function loadState() {
 }
 
 function saveState() {
+  state.updatedAt = Date.now();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  setSyncStatus("saving");
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    pushToSheets();
+  }, 600);
 }
+
+window.addEventListener("online", () => pullFromSheets(false));
+window.addEventListener("offline", () => setSyncStatus("offline"));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") pullFromSheets(false);
+});
 
 function getMonthKey(y = currentYear, m = currentMonth) {
   return `${y}-${String(m).padStart(2, "0")}`;
@@ -196,7 +324,6 @@ function renderContas() {
   if (!state.pagamentosMes[ym]) state.pagamentosMes[ym] = {};
   const pagos = state.pagamentosMes[ym];
 
-  // Faturas automáticas (cartões pouco usados só aparecem aqui se tiverem valor > 0)
   const faturasAuto = state.cartoesConfig.map(card => ({
     id: `fatura_${card.id}`,
     cartaoId: card.id,
@@ -314,7 +441,6 @@ function renderCartoes() {
 
   const ordenados = [...state.cartoesConfig].sort((a, b) => a.diaVcto - b.diaVcto);
 
-  // Separa os principais dos pouco usados (a menos que tenham gasto no mês ou o filtro esteja aberto)
   const visiveis = ordenados.filter(card => {
     const total = getFaturaCartaoNoMes(card.id, ym);
     return mostrarTodosCartoes || !card.poucoUsado || total > 0;
@@ -368,7 +494,6 @@ function renderCartoes() {
     container.appendChild(group);
   });
 
-  // Botão para expandir/recolher os cartões raramente usados
   if (ocultosCount > 0 || mostrarTodosCartoes) {
     const toggleBtn = document.createElement("button");
     toggleBtn.className = "btn-secondary full-width";
@@ -761,8 +886,9 @@ window.deleteCofreNota = async function(id) {
 // ==================== BACKUP & RESTAURAÇÃO JSON ====================
 document.getElementById("btnBackup").onclick = () => {
   openModal("Backup & Sincronização", `
-    <p class="item-meta" style="margin-bottom:12px;">Exporte um arquivo <strong>.json</strong> para salvar no seu Google Drive (o cofre permanece criptografado no arquivo).</p>
-    <button class="btn-primary full-width" onclick="exportBackup()">⬇️ Baixar Backup (.json)</button>
+    <p class="item-meta" style="margin-bottom:12px;">A sincronização automática com o <strong>Google Sheets</strong> já está ativa. Use as opções abaixo caso queira guardar uma cópia extra em arquivo <strong>.json</strong>:</p>
+    <button class="btn-primary full-width" onclick="pullFromSheets(true); closeModal();">🔄 Forçar Sincronização Agora</button>
+    <button class="btn-secondary full-width" style="margin-top:8px;" onclick="exportBackup()">⬇️ Baixar Cópia Local (.json)</button>
     <hr style="margin:14px 0;border:none;border-top:1px solid var(--border);" />
     <div class="form-group">
       <label>Restaurar de um arquivo .json</label>
@@ -792,7 +918,7 @@ window.importBackup = function(ev) {
       cofreDesbloqueado = false;
       closeModal();
       renderAll();
-      alert("Backup restaurado com sucesso!");
+      alert("Backup restaurado e enviado para a planilha!");
     } catch (err) {
       alert("Erro ao ler o arquivo de backup.");
     }
@@ -828,4 +954,6 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./service-worker.js").catch(() => {});
 }
 
+initSyncBadge();
 renderAll();
+pullFromSheets(false);
