@@ -1,37 +1,40 @@
-const STORAGE_KEY = "dz_gestao_pessoal_v1";
+const STORAGE_KEY = "dz_gestao_pessoal_v2";
 
 const MESES_NOMES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
 
-// Dados iniciais pré-carregados das suas planilhas
 const DEFAULT_DATA = {
   rendas: { "2026-12": 0 },
+  // Apenas contas fixas reais (os cartões ficam todos em cartoesConfig)
   contasFixas: [
     { id: "c1", nome: "DZ", diaVcto: 1, valor: 0, obs: "" },
     { id: "c2", nome: "MISSÕES", diaVcto: 1, valor: 0, obs: "" },
     { id: "c3", nome: "OFERTAS", diaVcto: 1, valor: 0, obs: "" },
-    { id: "c4", nome: "TOP", diaVcto: 1, valor: 0, obs: "N/A" },
-    { id: "c5", nome: "HIPERCARD", diaVcto: 8, valor: 801.76, obs: "" },
-    { id: "c6", nome: "MERCADO PAGO", diaVcto: 10, valor: 0, obs: "N/A" },
     { id: "c7", nome: "CLARO TV", diaVcto: 15, valor: 137.99, obs: "" },
     { id: "c8", nome: "CLARO INTERNET RES E MÓVEL", diaVcto: 25, valor: 0, obs: "" },
-    { id: "c9", nome: "C6", diaVcto: 25, valor: 0, obs: "" },
     { id: "c10", nome: "Água", diaVcto: 27, valor: 0, obs: "N/A" },
     { id: "c11", nome: "Luz", diaVcto: 29, valor: 0, obs: "N/A" }
   ],
   pagamentosMes: {
     "2026-12": {
-      "c5": { pago: true, dataPgto: "" },
+      "fatura_card_hipercard": { pago: true, dataPgto: "" },
       "c7": { pago: true, dataPgto: "11" }
     }
   },
+  // Os 7 cartões configurados e 100% editáveis
   cartoesConfig: [
-    { id: "card_atacadao", nome: "CARTÃO ATACADÃO 6156", diaVcto: 10, melhorDia: 4 },
-    { id: "card_bradesco", nome: "CARTÃO BRADESCO 0112", diaVcto: 15, melhorDia: 4 },
-    { id: "card_carrefour", nome: "CARREFOUR 1127", diaVcto: 3, melhorDia: 28 }
+    { id: "card_carrefour", nome: "CARREFOUR 1127", diaVcto: 3, melhorDia: 28, poucoUsado: false },
+    { id: "card_hipercard", nome: "HIPERCARD", diaVcto: 8, melhorDia: 1, poucoUsado: false },
+    { id: "card_atacadao", nome: "CARTÃO ATACADÃO 6156", diaVcto: 10, melhorDia: 4, poucoUsado: true },
+    { id: "card_mercadopago", nome: "MERCADO PAGO", diaVcto: 10, melhorDia: 3, poucoUsado: true },
+    { id: "card_bradesco", nome: "CARTÃO BRADESCO 0112", diaVcto: 15, melhorDia: 4, poucoUsado: false },
+    { id: "card_c6", nome: "C6", diaVcto: 25, melhorDia: 18, poucoUsado: true },
+    { id: "card_top", nome: "TOP", diaVcto: 1, melhorDia: 24, poucoUsado: true }
   ],
   comprasCartao: [
     // Atacadão
     { id: "cc1", cartaoId: "card_atacadao", desc: "ANUIDADE", valorParcela: 13.99, parcelas: 1, inicioMes: "2026-12", recorrente: true },
+    // Hipercard (lançamento base inicial, pode detalhar/editar como quiser)
+    { id: "cc_hip1", cartaoId: "card_hipercard", desc: "Fatura / Parcelas Hipercard", valorParcela: 801.76, parcelas: 1, inicioMes: "2026-12", recorrente: false },
     // Bradesco
     { id: "cc2", cartaoId: "card_bradesco", desc: "Seguro Super protegido", valorParcela: 9.99, parcelas: 1, inicioMes: "2026-12", recorrente: true },
     { id: "cc3", cartaoId: "card_bradesco", desc: "Google AI PLUS (14,99 até Dez/26)", valorParcela: 14.99, parcelas: 1, inicioMes: "2026-12", recorrente: true },
@@ -98,8 +101,9 @@ const DEFAULT_DATA = {
 // Estado global
 let state = loadState();
 let currentYear = 2026;
-let currentMonth = 12; // 1 a 12
+let currentMonth = 12;
 let showSeparadosCamping = false;
+let mostrarTodosCartoes = false;
 let cofreDesbloqueado = false;
 let cofrePinAtual = "";
 let cofreNotasCache = [];
@@ -192,9 +196,10 @@ function renderContas() {
   if (!state.pagamentosMes[ym]) state.pagamentosMes[ym] = {};
   const pagos = state.pagamentosMes[ym];
 
-  // Junta contas fixas + faturas automáticas dos cartões
+  // Faturas automáticas (cartões pouco usados só aparecem aqui se tiverem valor > 0)
   const faturasAuto = state.cartoesConfig.map(card => ({
     id: `fatura_${card.id}`,
+    cartaoId: card.id,
     nome: `${card.nome} (Fatura)`,
     diaVcto: card.diaVcto,
     valor: getFaturaCartaoNoMes(card.id, ym),
@@ -231,7 +236,7 @@ function renderContas() {
         <span class="item-price">${val > 0 ? formatBRL(val) : (item.obs === "N/A" ? "N/A" : "R$ 0,00")}</span>
         <div class="action-row">
           <button class="mini-btn" onclick="togglePago('${item.id}')">${status.pago ? "✅ Pago" : "⬜ Pagar"}</button>
-          ${!item.isFatura ? `<button class="mini-btn" onclick="openModalConta('${item.id}')">✏️</button>` : ""}
+          <button class="mini-btn" title="Editar datas/nome" onclick="${item.isFatura ? `openModalConfigCartao('${item.cartaoId}')` : `openModalConta('${item.id}')`}">✏️</button>
         </div>
       </div>
     `;
@@ -307,7 +312,17 @@ function renderCartoes() {
   const container = document.getElementById("listaCartoes");
   container.innerHTML = "";
 
-  state.cartoesConfig.forEach(card => {
+  const ordenados = [...state.cartoesConfig].sort((a, b) => a.diaVcto - b.diaVcto);
+
+  // Separa os principais dos pouco usados (a menos que tenham gasto no mês ou o filtro esteja aberto)
+  const visiveis = ordenados.filter(card => {
+    const total = getFaturaCartaoNoMes(card.id, ym);
+    return mostrarTodosCartoes || !card.poucoUsado || total > 0;
+  });
+
+  const ocultosCount = ordenados.length - visiveis.length;
+
+  visiveis.forEach(card => {
     const ativos = state.comprasCartao.filter(c => {
       if (c.cartaoId !== card.id) return false;
       const diff = monthDiff(c.inicioMes, ym);
@@ -322,10 +337,14 @@ function renderCartoes() {
     group.innerHTML = `
       <div class="card-group-header">
         <div>
-          <strong>${card.nome}</strong>
-          <div class="item-meta">Vcto dia ${card.diaVcto} • Melhor dia ${card.melhorDia}</div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <strong>${card.nome}</strong>
+            ${card.poucoUsado ? `<span style="font-size:0.65rem;background:#e2e8f0;color:#475569;padding:2px 6px;border-radius:4px;">Pouco usado</span>` : ""}
+            <button class="mini-btn" title="Editar datas do cartão" onclick="openModalConfigCartao('${card.id}')">✏️</button>
+          </div>
+          <div class="item-meta">Vcto dia <strong>${card.diaVcto}</strong> • Melhor dia <strong>${card.melhorDia}</strong></div>
         </div>
-        <strong class="text-danger">${formatBRL(totalCard)}</strong>
+        <strong class="${totalCard > 0 ? "text-danger" : "item-meta"}">${formatBRL(totalCard)}</strong>
       </div>
       <div>
         ${ativos.length === 0 ? `<p class="item-meta">Sem lançamentos neste mês.</p>` : ativos.map(c => {
@@ -348,7 +367,50 @@ function renderCartoes() {
     `;
     container.appendChild(group);
   });
+
+  // Botão para expandir/recolher os cartões raramente usados
+  if (ocultosCount > 0 || mostrarTodosCartoes) {
+    const toggleBtn = document.createElement("button");
+    toggleBtn.className = "btn-secondary full-width";
+    toggleBtn.style.marginTop = "6px";
+    toggleBtn.textContent = mostrarTodosCartoes
+      ? "Ocultar cartões pouco usados sem fatura"
+      : `Mostrar cartões pouco usados (${ocultosCount} ocultos)`;
+    toggleBtn.onclick = () => {
+      mostrarTodosCartoes = !mostrarTodosCartoes;
+      renderCartoes();
+    };
+    container.appendChild(toggleBtn);
+  }
 }
+
+window.openModalConfigCartao = function(cartaoId) {
+  const card = state.cartoesConfig.find(c => c.id === cartaoId);
+  if (!card) return;
+  openModal("Configurar Cartão", `
+    <div class="form-group"><label>Nome do Cartão</label><input id="fCfgCardNome" value="${card.nome}" /></div>
+    <div class="form-group"><label>Dia de Vencimento</label><input type="number" id="fCfgCardVcto" min="1" max="31" value="${card.diaVcto}" /></div>
+    <div class="form-group"><label>Melhor Dia de Compra</label><input type="number" id="fCfgCardMelhor" min="1" max="31" value="${card.melhorDia}" /></div>
+    <div class="form-group">
+      <label><input type="checkbox" id="fCfgCardPouco" ${card.poucoUsado ? "checked" : ""} /> Cartão pouco usado (ocultar quando zerado)</label>
+    </div>
+    <button class="btn-primary full-width" onclick="saveConfigCartao('${card.id}')">Salvar Alterações</button>
+  `);
+};
+
+window.saveConfigCartao = function(cartaoId) {
+  const card = state.cartoesConfig.find(c => c.id === cartaoId);
+  if (!card) return;
+  const nome = document.getElementById("fCfgCardNome").value.trim();
+  if (!nome) return;
+  card.nome = nome;
+  card.diaVcto = parseInt(document.getElementById("fCfgCardVcto").value) || card.diaVcto;
+  card.melhorDia = parseInt(document.getElementById("fCfgCardMelhor").value) || card.melhorDia;
+  card.poucoUsado = document.getElementById("fCfgCardPouco").checked;
+  saveState();
+  closeModal();
+  renderAll();
+};
 
 document.getElementById("btnAddCompra").onclick = () => {
   const ym = getMonthKey();
@@ -356,7 +418,7 @@ document.getElementById("btnAddCompra").onclick = () => {
     <div class="form-group">
       <label>Cartão</label>
       <select id="fCardId">
-        ${state.cartoesConfig.map(c => `<option value="${c.id}">${c.nome}</option>`).join("")}
+        ${state.cartoesConfig.map(c => `<option value="${c.id}">${c.nome} (Vcto dia ${c.diaVcto})</option>`).join("")}
       </select>
     </div>
     <div class="form-group"><label>Descrição</label><input id="fCardDesc" placeholder="Ex: 12/12 Mercado Livre" /></div>
