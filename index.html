@@ -6,15 +6,15 @@
   <meta name="theme-color" content="#0f172a" />
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
   <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-  <title>Gestão Pessoal DZ</title>
+  <title>Painel DZ</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="app-header">
     <div>
-      <h1>Gestão Pessoal</h1>
-      <span class="subtitle" id="headerSubtitle">Contas & Controle</span>
+      <h1>Painel DZ</h1>
+      <span class="subtitle" id="headerSubtitle">Manutenção Veículo</span>
     </div>
     <div class="header-actions">
       <button id="btnBackup" class="icon-btn" title="Backup / Restaurar">💾</button>
@@ -22,60 +22,8 @@
   </header>
 
   <main id="appContainer">
-    <!-- ABA 1: CONTAS MENSAIS -->
-    <section id="tab-contas" class="tab-view active">
-      <div class="month-bar">
-        <button id="prevMonth" class="nav-arrow">◀</button>
-        <strong id="currentMonthLabel">DEZ / 2026</strong>
-        <button id="nextMonth" class="nav-arrow">▶</button>
-      </div>
-
-      <div class="summary-grid">
-        <div class="card-kpi">
-          <small>Renda (+)</small>
-          <input type="number" id="inputRenda" step="0.01" placeholder="0,00" />
-        </div>
-        <div class="card-kpi">
-          <small>Despesas (-)</small>
-          <strong id="kpiDespesas" class="text-danger">R$ 0,00</strong>
-        </div>
-        <div class="card-kpi highlight">
-          <small>Resta</small>
-          <strong id="kpiResta">R$ 0,00</strong>
-        </div>
-      </div>
-
-      <div class="section-header">
-        <h2>Contas do Mês (Inclui Faturas)</h2>
-        <button id="btnAddConta" class="btn-primary btn-sm">+ Conta</button>
-      </div>
-
-      <div class="sub-summary">
-        <span>Até dia 15: <strong id="totalAte15">R$ 0,00</strong></span>
-        <span>A partir dia 16: <strong id="totalPos15">R$ 0,00</strong></span>
-      </div>
-
-      <div id="listaContas" class="list-container"></div>
-    </section>
-
-    <!-- ABA 2: CARTÕES DE CRÉDITO -->
-    <section id="tab-cartoes" class="tab-view">
-      <div class="month-bar">
-        <button id="prevMonthCard" class="nav-arrow">◀</button>
-        <strong id="currentMonthCardLabel">DEZ / 2026</strong>
-        <button id="nextMonthCard" class="nav-arrow">▶</button>
-      </div>
-
-      <div class="section-header">
-        <h2>Lançamentos nos Cartões</h2>
-        <button id="btnAddCompra" class="btn-primary btn-sm">+ Compra</button>
-      </div>
-
-      <div id="listaCartoes" class="list-container"></div>
-    </section>
-
-    <!-- ABA 3: MANUTENÇÃO DO CARRO -->
-    <section id="tab-carro" class="tab-view">
+    <!-- ABA 1: MANUTENÇÃO DO CARRO -->
+    <section id="tab-carro" class="tab-view active">
       <div class="section-header">
         <h2>Manutenção Veículo</h2>
         <button id="btnAddManut" class="btn-primary btn-sm">+ Item</button>
@@ -84,12 +32,12 @@
       <div id="listaCarro" class="list-container"></div>
     </section>
 
-    <!-- ABA 4: CAMPING / CHECKLIST -->
+    <!-- ABA 2: CAMPING / CHECKLIST -->
     <section id="tab-camping" class="tab-view">
       <div class="section-header">
         <h2>Checklist Camping</h2>
         <div class="btn-group">
-          <button id="btnToggleSeparados" class="btn-secondary btn-sm">Separados (<span id="countSeparados">0</span>)</button>
+          <button id="btnToggleSeparados" class="btn-secondary btn-sm">Separados (0)</button>
           <button id="btnAddCamping" class="btn-primary btn-sm">+ Item</button>
         </div>
       </div>
@@ -103,41 +51,96 @@
       <div id="listaCamping" class="list-container"></div>
     </section>
 
-    <!-- ABA 5: COFRE / INF. IMPORTANTES -->
-    <section id="tab-cofre" class="tab-view">
-      <div id="cofreLockScreen" class="lock-box">
-        <div class="lock-icon">🔒</div>
-        <h2>Cofre de Acessos & Notas</h2>
-        <p id="cofreLockMsg">Digite seu PIN para desbloquear suas anotações.</p>
-        <input type="password" id="inputPinCofre" inputmode="numeric" maxlength="8" placeholder="PIN (ex: 1234)" class="pin-input" />
-        <button id="btnUnlockCofre" class="btn-primary full-width">Desbloquear</button>
+    <!-- ABA 3: ARQUIVO PROTEGIDO (CONTAS, CARTÕES E NOTAS) -->
+    <section id="tab-arquivo" class="tab-view">
+      <!-- Tela de Bloqueio por PIN -->
+      <div id="arquivoLockScreen" class="lock-box">
+        <div class="lock-icon">📁</div>
+        <h2>Arquivo Pessoal</h2>
+        <p id="arquivoLockMsg">Digite seu PIN para acessar os registros.</p>
+        <input type="password" id="inputPinArquivo" inputmode="numeric" maxlength="8" placeholder="PIN (ex: 1234)" class="pin-input" />
+        <button id="btnUnlockArquivo" class="btn-primary full-width">Acessar</button>
       </div>
 
-      <div id="cofreUnlockedScreen" class="hidden">
-        <div class="section-header">
-          <h2>Inf. Importantes</h2>
-          <div class="btn-group">
-            <button id="btnLockCofre" class="btn-secondary btn-sm">Bloquear</button>
+      <!-- Conteúdo Desbloqueado com 3 Sub-abas -->
+      <div id="arquivoUnlockedScreen" class="hidden">
+        <div class="sub-tabs-bar">
+          <div class="sub-tabs">
+            <button class="sub-tab-btn active" data-subtab="contas">💰 Contas</button>
+            <button class="sub-tab-btn" data-subtab="cartoes">💳 Cartões</button>
+            <button class="sub-tab-btn" data-subtab="notas">📝 Notas</button>
+          </div>
+          <button id="btnLockArquivo" class="btn-secondary btn-sm" title="Bloquear acesso">🔒</button>
+        </div>
+
+        <!-- SUB-ABA 1: CONTAS MENSAIS -->
+        <div id="subtab-contas" class="subtab-view active">
+          <div class="month-bar">
+            <button id="prevMonth" class="nav-arrow">◀</button>
+            <strong id="currentMonthLabel">DEZ / 2026</strong>
+            <button id="nextMonth" class="nav-arrow">▶</button>
+          </div>
+
+          <div class="summary-grid">
+            <div class="card-kpi">
+              <small>Renda (+)</small>
+              <input type="number" id="inputRenda" step="0.01" placeholder="0,00" />
+            </div>
+            <div class="card-kpi">
+              <small>Despesas (-)</small>
+              <strong id="kpiDespesas" class="text-danger">R$ 0,00</strong>
+            </div>
+            <div class="card-kpi highlight">
+              <small>Resta</small>
+              <strong id="kpiResta">R$ 0,00</strong>
+            </div>
+          </div>
+
+          <div class="section-header">
+            <h2>Contas do Mês (Inclui Faturas)</h2>
+            <button id="btnAddConta" class="btn-primary btn-sm">+ Conta</button>
+          </div>
+
+          <div class="sub-summary">
+            <span>Até dia 15: <strong id="totalAte15">R$ 0,00</strong></span>
+            <span>A partir dia 16: <strong id="totalPos15">R$ 0,00</strong></span>
+          </div>
+
+          <div id="listaContas" class="list-container"></div>
+        </div>
+
+        <!-- SUB-ABA 2: CARTÕES DE CRÉDITO -->
+        <div id="subtab-cartoes" class="subtab-view">
+          <div class="month-bar">
+            <button id="prevMonthCard" class="nav-arrow">◀</button>
+            <strong id="currentMonthCardLabel">DEZ / 2026</strong>
+            <button id="nextMonthCard" class="nav-arrow">▶</button>
+          </div>
+
+          <div class="section-header">
+            <h2>Lançamentos nos Cartões</h2>
+            <button id="btnAddCompra" class="btn-primary btn-sm">+ Compra</button>
+          </div>
+
+          <div id="listaCartoes" class="list-container"></div>
+        </div>
+
+        <!-- SUB-ABA 3: NOTAS PROTEGIDAS -->
+        <div id="subtab-notas" class="subtab-view">
+          <div class="section-header">
+            <h2>Anotações & Acessos</h2>
             <button id="btnAddCofre" class="btn-primary btn-sm">+ Nota</button>
           </div>
+          <input type="search" id="buscaCofre" class="search-input" placeholder="Buscar serviço, login ou dica..." />
+          <div id="listaCofre" class="list-container"></div>
         </div>
-        <input type="search" id="buscaCofre" class="search-input" placeholder="Buscar serviço, login ou dica..." />
-        <div id="listaCofre" class="list-container"></div>
       </div>
     </section>
   </main>
 
-  <!-- NAVEGAÇÃO INFERIOR -->
+  <!-- NAVEGAÇÃO INFERIOR (3 ABAS DISCRETAS) -->
   <nav class="bottom-nav">
-    <button class="nav-item active" data-tab="contas">
-      <span>💰</span>
-      <small>Contas</small>
-    </button>
-    <button class="nav-item" data-tab="cartoes">
-      <span>💳</span>
-      <small>Cartões</small>
-    </button>
-    <button class="nav-item" data-tab="carro">
+    <button class="nav-item active" data-tab="carro">
       <span>🚗</span>
       <small>Carro</small>
     </button>
@@ -145,9 +148,9 @@
       <span>⛺</span>
       <small>Camping</small>
     </button>
-    <button class="nav-item" data-tab="cofre">
-      <span>🔐</span>
-      <small>Cofre</small>
+    <button class="nav-item" data-tab="arquivo">
+      <span>📁</span>
+      <small>Arquivo</small>
     </button>
   </nav>
 
