@@ -48,6 +48,11 @@ body {
   color: #94a3b8;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+}
+
 .icon-btn {
   background: rgba(255,255,255,0.12);
   border: none;
@@ -64,9 +69,45 @@ main {
   padding: 12px;
 }
 
-.tab-view { display: none; }
-.tab-view.active { display: block; }
+.tab-view, .subtab-view { display: none; }
+.tab-view.active, .subtab-view.active { display: block; }
 .hidden { display: none !important; }
+
+/* Sub-abas dentro de Arquivo */
+.sub-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.sub-tabs {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #e2e8f0;
+  padding: 4px;
+  border-radius: 10px;
+  gap: 4px;
+}
+
+.sub-tab-btn {
+  border: none;
+  background: transparent;
+  padding: 8px 6px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sub-tab-btn.active {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
 
 /* Month selector */
 .month-bar {
@@ -323,7 +364,7 @@ main {
   margin-top: 12px;
 }
 
-/* Bottom Navigation */
+/* Bottom Navigation (3 abas) */
 .bottom-nav {
   position: fixed;
   bottom: 0;
@@ -332,7 +373,7 @@ main {
   background: var(--surface);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   padding: 6px 0;
   z-index: 30;
 }
@@ -349,8 +390,8 @@ main {
   padding: 4px 0;
 }
 
-.nav-item span { font-size: 1.2rem; }
-.nav-item small { font-size: 0.68rem; font-weight: 600; }
+.nav-item span { font-size: 1.25rem; }
+.nav-item small { font-size: 0.72rem; font-weight: 600; }
 .nav-item.active { color: var(--accent); }
 
 /* Modal */
