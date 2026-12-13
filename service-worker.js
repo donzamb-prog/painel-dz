@@ -1,4 +1,4 @@
-const CACHE_NAME = "dz-gestao-cache-v4";
+const CACHE_NAME = "dz-gestao-cache-v5";
 const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./robots.txt"];
 
 self.addEventListener("install", e => {
@@ -15,7 +15,6 @@ self.addEventListener("activate", e => {
 });
 
 self.addEventListener("fetch", e => {
-  // Não intercepta chamadas externas da API do Google Apps Script
   if (e.request.url.includes("script.google.com")) return;
   e.respondWith(
     caches.match(e.request).then(res => res || fetch(e.request))
