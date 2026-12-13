@@ -101,10 +101,19 @@ let currentYear = 2026;
 let currentMonth = 12;
 let showSeparadosCamping = false;
 let mostrarTodosCartoes = false;
-let cofreDesbloqueado = false;
-let cofrePinAtual = "";
+let arquivoDesbloqueado = false;
+let arquivoPinAtual = "";
 let cofreNotasCache = [];
 let syncTimer = null;
+
+// Garante integridade dos itens de camping mesmo após migração
+function normalizeCampingItems() {
+  if (!Array.isArray(state.camping)) state.camping = [];
+  state.camping.forEach((item, idx) => {
+    if (!item.id) item.id = "camp_auto_" + idx;
+    item.separado = Boolean(item.separado);
+  });
+}
 
 // ==================== INDICADOR VISUAL E SYNC GOOGLE SHEETS ====================
 function initSyncBadge() {
@@ -191,7 +200,6 @@ async function pullFromSheets(manual = false) {
       return;
     }
 
-    // Se a planilha ainda estiver vazia, envia os dados atuais deste aparelho
     if (!remoteState || !remoteState.contasFixas) {
       await pushToSheets();
       return;
@@ -202,13 +210,13 @@ async function pullFromSheets(manual = false) {
 
     if (remoteTime > localTime) {
       state = remoteState;
+      normalizeCampingItems();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      // Se o cofre estava aberto e recebeu atualização da nuvem, re-descriptografa
-      if (cofreDesbloqueado && cofrePinAtual && state.cofreNotasCriptografadas) {
+      if (arquivoDesbloqueado && arquivoPinAtual && state.cofreNotasCriptografadas) {
         try {
-          cofreNotasCache = await decryptCofreData(state.cofreNotasCriptografadas, cofrePinAtual);
+          cofreNotasCache = await decryptCofreData(state.cofreNotasCriptografadas, arquivoPinAtual);
         } catch (_) {
-          cofreDesbloqueado = false;
+          arquivoDesbloqueado = false;
         }
       }
       renderAll();
@@ -230,7 +238,14 @@ function loadState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_DATA));
     return JSON.parse(JSON.stringify(DEFAULT_DATA));
   }
-  return JSON.parse(raw);
+  const parsed = JSON.parse(raw);
+  if (Array.isArray(parsed.camping)) {
+    parsed.camping.forEach((item, idx) => {
+      if (!item.id) item.id = "camp_auto_" + idx;
+      item.separado = Boolean(item.separado);
+    });
+  }
+  return parsed;
 }
 
 function saveState() {
@@ -263,7 +278,7 @@ function monthDiff(startYm, targetYm) {
   return (ty - sy) * 12 + (tm - sm);
 }
 
-// ==================== NAVEGAÇÃO ====================
+// ==================== NAVEGAÇÃO PRINCIPAL (3 ABAS) ====================
 document.querySelectorAll(".nav-item").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
@@ -272,13 +287,29 @@ document.querySelectorAll(".nav-item").forEach(btn => {
     const tab = btn.dataset.tab;
     document.getElementById(`tab-${tab}`).classList.add("active");
     const titles = {
-      contas: "Contas & Controle",
-      cartoes: "Cartões & Parcelas",
       carro: "Manutenção Veículo",
       camping: "Checklist Bagagem",
-      cofre: "Cofre Protegido"
+      arquivo: "Arquivo Pessoal"
     };
     document.getElementById("headerSubtitle").textContent = titles[tab];
+    renderAll();
+  });
+});
+
+// ==================== SUB-NAVEGAÇÃO DENTRO DE ARQUIVO ====================
+document.querySelectorAll(".sub-tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".sub-tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".subtab-view").forEach(v => v.classList.remove("active"));
+    btn.classList.add("active");
+    const subtab = btn.dataset.subtab;
+    document.getElementById(`subtab-${subtab}`).classList.add("active");
+    const subTitles = {
+      contas: "Arquivo • Contas",
+      cartoes: "Arquivo • Cartões",
+      notas: "Arquivo • Notas"
+    };
+    document.getElementById("headerSubtitle").textContent = subTitles[subtab];
     renderAll();
   });
 });
@@ -650,28 +681,45 @@ window.deleteCarro = function(id) {
   renderCarro();
 };
 
-// ==================== MÓDULO 4: CAMPING CHECKLIST ====================
+// ==================== MÓDULO 4: CAMPING CHECKLIST (CORRIGIDO) ====================
 function renderCamping() {
-  const termo = document.getElementById("buscaCamping").value.toLowerCase();
+  normalizeCampingItems();
+  const termo = (document.getElementById("buscaCamping").value || "").trim().toLowerCase();
   const ordenados = [...state.camping].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
   const faltam = ordenados.filter(i => !i.separado);
   const separados = ordenados.filter(i => i.separado);
 
-  document.getElementById("countSeparados").textContent = separados.length;
-  document.getElementById("btnToggleSeparados").textContent = showSeparadosCamping
-    ? `Ver Faltantes (${faltam.length})`
-    : `Separados (${separados.length})`;
+  const btnToggle = document.getElementById("btnToggleSeparados");
+  if (btnToggle) {
+    btnToggle.textContent = showSeparadosCamping
+      ? `Ver Faltantes (${faltam.length})`
+      : `Separados (${separados.length})`;
+  }
 
-  document.getElementById("campingStatusInfo").textContent = showSeparadosCamping
-    ? `Exibindo ${separados.length} itens já separados (desmarque para devolver à lista)`
-    : `Faltam ${faltam.length} de ${ordenados.length} itens para guardar`;
+  const infoEl = document.getElementById("campingStatusInfo");
+  if (infoEl) {
+    infoEl.textContent = showSeparadosCamping
+      ? `Exibindo ${separados.length} itens já separados (desmarque para devolver à lista)`
+      : `Faltam ${faltam.length} de ${ordenados.length} itens para guardar`;
+  }
 
   const baseLista = showSeparadosCamping ? separados : faltam;
   const filtrados = baseLista.filter(i => i.nome.toLowerCase().includes(termo));
 
   const container = document.getElementById("listaCamping");
   container.innerHTML = "";
+
+  if (filtrados.length === 0) {
+    container.innerHTML = `<p class="helper-text">${
+      termo
+        ? "Nenhum item encontrado com esse filtro."
+        : showSeparadosCamping
+          ? "Nenhum item separado ainda."
+          : "Tudo separado! Clique em 'Separados' para revisar."
+    }</p>`;
+    return;
+  }
 
   filtrados.forEach(item => {
     const row = document.createElement("div");
@@ -703,26 +751,28 @@ window.deleteCampingItem = function(id) {
   renderCamping();
 };
 
-document.getElementById("buscaCamping").oninput = renderCamping;
-document.getElementById("btnToggleSeparados").onclick = () => {
+document.getElementById("buscaCamping").addEventListener("input", renderCamping);
+
+document.getElementById("btnToggleSeparados").addEventListener("click", () => {
   showSeparadosCamping = !showSeparadosCamping;
   renderCamping();
-};
+});
 
-document.getElementById("btnResetCamping").onclick = () => {
+document.getElementById("btnResetCamping").addEventListener("click", () => {
   if (!confirm("Desmarcar todos os itens para iniciar uma nova viagem?")) return;
-  state.camping.forEach(i => i.separado = false);
+  state.camping.forEach(i => { i.separado = false; });
   showSeparadosCamping = false;
+  document.getElementById("buscaCamping").value = "";
   saveState();
   renderCamping();
-};
+});
 
-document.getElementById("btnAddCamping").onclick = () => {
+document.getElementById("btnAddCamping").addEventListener("click", () => {
   openModal("Novo Item de Camping", `
     <div class="form-group"><label>Nome do Equipamento</label><input id="fCampNome" placeholder="Ex: Lona extra" /></div>
     <button class="btn-primary full-width" onclick="saveCampingItem()">Adicionar (Ordem A-Z)</button>
   `);
-};
+});
 
 window.saveCampingItem = function() {
   const nome = document.getElementById("fCampNome").value.trim();
@@ -733,7 +783,7 @@ window.saveCampingItem = function() {
   renderCamping();
 };
 
-// ==================== MÓDULO 5: COFRE CRIPTOGRAFADO (WEB CRYPTO AES-GCM) ====================
+// ==================== MÓDULO 5: ARQUIVO PROTEGIDO (WEB CRYPTO AES-GCM) ====================
 async function deriveKey(pin, salt) {
   const enc = new TextEncoder();
   const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
@@ -768,51 +818,60 @@ async function decryptCofreData(payload, pin) {
   return JSON.parse(new TextDecoder().decode(decrypted));
 }
 
-function updateCofreUI() {
-  const msg = document.getElementById("cofreLockMsg");
+function updateArquivoUI() {
+  const msg = document.getElementById("arquivoLockMsg");
   if (!state.cofreNotasCriptografadas) {
-    msg.textContent = "Primeiro acesso: crie um PIN numérico para criptografar suas dicas e logins.";
+    msg.textContent = "Primeiro acesso: crie um PIN numérico para proteger esta área.";
   } else {
-    msg.textContent = "Digite seu PIN para desbloquear suas anotações.";
+    msg.textContent = "Digite seu PIN para acessar os registros.";
   }
 
-  document.getElementById("cofreLockScreen").classList.toggle("hidden", cofreDesbloqueado);
-  document.getElementById("cofreUnlockedScreen").classList.toggle("hidden", !cofreDesbloqueado);
+  document.getElementById("arquivoLockScreen").classList.toggle("hidden", arquivoDesbloqueado);
+  document.getElementById("arquivoUnlockedScreen").classList.toggle("hidden", !arquivoDesbloqueado);
 
-  if (cofreDesbloqueado) renderCofreNotas();
+  if (arquivoDesbloqueado) {
+    renderContas();
+    renderCartoes();
+    renderCofreNotas();
+  }
 }
 
-document.getElementById("btnUnlockCofre").onclick = async () => {
-  const pin = document.getElementById("inputPinCofre").value.trim();
+document.getElementById("btnUnlockArquivo").onclick = async () => {
+  const pin = document.getElementById("inputPinArquivo").value.trim();
   if (pin.length < 4) { alert("Use um PIN de pelo menos 4 dígitos."); return; }
 
   if (!state.cofreNotasCriptografadas) {
-    cofrePinAtual = pin;
+    arquivoPinAtual = pin;
     cofreNotasCache = [];
     state.cofreNotasCriptografadas = await encryptCofreData(cofreNotasCache, pin);
     saveState();
-    cofreDesbloqueado = true;
-    document.getElementById("inputPinCofre").value = "";
-    updateCofreUI();
+    arquivoDesbloqueado = true;
+    document.getElementById("inputPinArquivo").value = "";
+    updateArquivoUI();
     return;
   }
 
   try {
     cofreNotasCache = await decryptCofreData(state.cofreNotasCriptografadas, pin);
-    cofrePinAtual = pin;
-    cofreDesbloqueado = true;
-    document.getElementById("inputPinCofre").value = "";
-    updateCofreUI();
+    arquivoPinAtual = pin;
+    arquivoDesbloqueado = true;
+    document.getElementById("inputPinArquivo").value = "";
+    updateArquivoUI();
   } catch (e) {
     alert("PIN incorreto!");
   }
 };
 
-document.getElementById("btnLockCofre").onclick = () => {
-  cofreDesbloqueado = false;
-  cofrePinAtual = "";
+// Permite desbloquear apertando Enter no campo do PIN
+document.getElementById("inputPinArquivo").addEventListener("keydown", e => {
+  if (e.key === "Enter") document.getElementById("btnUnlockArquivo").click();
+});
+
+document.getElementById("btnLockArquivo").onclick = () => {
+  arquivoDesbloqueado = false;
+  arquivoPinAtual = "";
   cofreNotasCache = [];
-  updateCofreUI();
+  updateArquivoUI();
 };
 
 function renderCofreNotas() {
@@ -850,10 +909,10 @@ document.getElementById("btnAddCofre").onclick = () => openModalCofre(null);
 
 window.openModalCofre = function(id) {
   const n = id ? cofreNotasCache.find(x => x.id === id) : { titulo: "", conteudo: "" };
-  openModal(id ? "Editar Nota no Cofre" : "Nova Nota Protegida", `
+  openModal(id ? "Editar Nota" : "Nova Nota", `
     <div class="form-group"><label>Serviço / Título</label><input id="fCofreTit" placeholder="Ex: GOV.BR" value="${n.titulo}" /></div>
     <div class="form-group"><label>Login / Dica de Senha / Código</label><textarea id="fCofreCont" rows="4">${n.conteudo}</textarea></div>
-    <button class="btn-primary full-width" onclick="saveCofreNota('${id || ""}')">Salvar Criptografado</button>
+    <button class="btn-primary full-width" onclick="saveCofreNota('${id || ""}')">Salvar</button>
     ${id ? `<button class="btn-outline-danger full-width" onclick="deleteCofreNota('${id}')">Excluir</button>` : ""}
   `);
 };
@@ -869,7 +928,7 @@ window.saveCofreNota = async function(id) {
   } else {
     cofreNotasCache.push({ id: "sec_" + Date.now(), titulo, conteudo });
   }
-  state.cofreNotasCriptografadas = await encryptCofreData(cofreNotasCache, cofrePinAtual);
+  state.cofreNotasCriptografadas = await encryptCofreData(cofreNotasCache, arquivoPinAtual);
   saveState();
   closeModal();
   renderCofreNotas();
@@ -877,7 +936,7 @@ window.saveCofreNota = async function(id) {
 
 window.deleteCofreNota = async function(id) {
   cofreNotasCache = cofreNotasCache.filter(x => x.id !== id);
-  state.cofreNotasCriptografadas = await encryptCofreData(cofreNotasCache, cofrePinAtual);
+  state.cofreNotasCriptografadas = await encryptCofreData(cofreNotasCache, arquivoPinAtual);
   saveState();
   closeModal();
   renderCofreNotas();
@@ -914,8 +973,9 @@ window.importBackup = function(ev) {
       const imported = JSON.parse(e.target.result);
       if (!imported.contasFixas || !imported.camping) throw new Error("Arquivo inválido");
       state = imported;
+      normalizeCampingItems();
       saveState();
-      cofreDesbloqueado = false;
+      arquivoDesbloqueado = false;
       closeModal();
       renderAll();
       alert("Backup restaurado e enviado para a planilha!");
@@ -943,11 +1003,9 @@ document.getElementById("modalBackdrop").onclick = e => {
 };
 
 function renderAll() {
-  renderContas();
-  renderCartoes();
   renderCarro();
   renderCamping();
-  updateCofreUI();
+  updateArquivoUI();
 }
 
 if ("serviceWorker" in navigator) {
