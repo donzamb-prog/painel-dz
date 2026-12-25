@@ -168,12 +168,16 @@ async function pushToSheets() {
     setSyncStatus("offline");
     return false;
   }
+
   setSyncStatus("saving");
+  const payload = JSON.stringify({ token: SHEETS_TOKEN, state });
+
   try {
     const res = await fetch(SHEETS_API_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ token: SHEETS_TOKEN, state }),
+      body: payload,
+      redirect: "follow",
       keepalive: true
     });
 
@@ -191,18 +195,39 @@ async function pushToSheets() {
       lastSyncError = "";
       setSyncStatus("ok");
       return true;
-    } else {
-      lastSyncError = `Falha no Apps Script: ${JSON.stringify(json)}`;
-      setSyncStatus("offline");
-      return false;
     }
+
+    lastSyncError = `Falha no Apps Script: ${JSON.stringify(json)}`;
+    setSyncStatus("offline");
+    return false;
   } catch (e) {
-    lastSyncError = `Erro de rede/CORS no POST: ${e && e.message ? e.message : e}`;
+    const msg = e && e.message ? String(e.message) : String(e);
+
+    // Em alguns cenários de redirect/CORS do Apps Script o POST grava, mas o navegador bloqueia a leitura
+    if (msg.includes("Failed to fetch") || msg.includes("NetworkError")) {
+      try {
+        await fetch(SHEETS_API_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: payload,
+          keepalive: true
+        });
+        lastSyncError = "";
+        setSyncStatus("ok");
+        return true;
+      } catch (e2) {
+        lastSyncError = `Erro de rede/CORS no POST (fallback): ${e2 && e2.message ? e2.message : e2}`;
+        setSyncStatus("offline");
+        return false;
+      }
+    }
+
+    lastSyncError = `Erro de rede/CORS no POST: ${msg}`;
     setSyncStatus("offline");
     return false;
   }
 }
-
 async function pullFromSheets(manual = false) {
   if (!navigator.onLine) {
     setSyncStatus("offline");
