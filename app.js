@@ -160,32 +160,53 @@ function setSyncStatus(status) {
   }
 }
 
+let lastSyncError = "";
+
 async function pushToSheets() {
   if (!navigator.onLine) {
+    lastSyncError = "Sem conexão com a internet.";
     setSyncStatus("offline");
-    return;
+    return false;
   }
   setSyncStatus("saving");
   try {
     const res = await fetch(SHEETS_API_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ token: SHEETS_TOKEN, state })
+      body: JSON.stringify({ token: SHEETS_TOKEN, state }),
+      keepalive: true
     });
-    const json = await res.json();
-    if (json && json.ok) {
-      setSyncStatus("ok");
-    } else {
+
+    const rawText = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(rawText);
+    } catch (_) {
+      lastSyncError = `Resposta não-JSON (HTTP ${res.status}): ${rawText.slice(0, 120)}`;
       setSyncStatus("offline");
+      return false;
+    }
+
+    if (res.ok && json && json.ok) {
+      lastSyncError = "";
+      setSyncStatus("ok");
+      return true;
+    } else {
+      lastSyncError = `Falha no Apps Script: ${JSON.stringify(json)}`;
+      setSyncStatus("offline");
+      return false;
     }
   } catch (e) {
+    lastSyncError = `Erro de rede/CORS no POST: ${e && e.message ? e.message : e}`;
     setSyncStatus("offline");
+    return false;
   }
 }
 
 async function pullFromSheets(manual = false) {
   if (!navigator.onLine) {
     setSyncStatus("offline");
+    if (manual) alert("Você está offline.");
     return;
   }
   setSyncStatus("loading");
@@ -201,7 +222,8 @@ async function pullFromSheets(manual = false) {
     }
 
     if (!remoteState || !remoteState.contasFixas) {
-      await pushToSheets();
+      const ok = await pushToSheets();
+      if (manual) alert(ok ? "Enviado para a planilha!" : `Falha ao enviar: ${lastSyncError}`);
       return;
     }
 
@@ -223,12 +245,26 @@ async function pullFromSheets(manual = false) {
       setSyncStatus("ok");
       if (manual) alert("Dados atualizados a partir da planilha!");
     } else if (localTime > remoteTime) {
-      await pushToSheets();
+      const ok = await pushToSheets();
+      if (manual) {
+        alert(ok
+          ? "Dados locais enviados para a planilha!"
+          : `Não foi possível enviar para a planilha.\nDetalhe: ${lastSyncError}`
+        );
+      }
     } else {
-      setSyncStatus("ok");
+      // Se o usuário forçou manualmente e o timestamp está igual, tenta enviar o estado atual
+      const ok = await pushToSheets();
+      if (manual) {
+        alert(ok
+          ? "Sincronização confirmada com a planilha!"
+          : `Timestamps iguais, mas o envio falhou.\nDetalhe: ${lastSyncError}`
+        );
+      }
     }
   } catch (e) {
     setSyncStatus("offline");
+    if (manual) alert(`Erro ao buscar da planilha: ${e && e.message ? e.message : e}`);
   }
 }
 
