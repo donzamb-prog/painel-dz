@@ -73,7 +73,6 @@ main {
 .tab-view.active, .subtab-view.active { display: block; }
 .hidden { display: none !important; }
 
-/* Sub-abas dentro de Arquivo */
 .sub-tabs-bar {
   display: flex;
   align-items: center;
@@ -109,7 +108,6 @@ main {
   box-shadow: 0 1px 3px rgba(0,0,0,0.08);
 }
 
-/* Month selector */
 .month-bar {
   display: flex;
   justify-content: space-between;
@@ -130,7 +128,6 @@ main {
   cursor: pointer;
 }
 
-/* KPI Grid */
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -198,7 +195,6 @@ main {
   margin-bottom: 10px;
 }
 
-/* Buttons */
 .btn-primary, .btn-secondary, .btn-outline-danger {
   border: none;
   border-radius: 8px;
@@ -215,7 +211,6 @@ main {
 .full-width { width: 100%; margin-top: 8px; padding: 11px; }
 .btn-group { display: flex; gap: 6px; }
 
-/* Inputs & Search */
 .search-input {
   width: 100%;
   padding: 10px 12px;
@@ -235,7 +230,6 @@ main {
 .camping-controls .search-input { margin-bottom: 0; flex: 1; }
 .helper-text { font-size: 0.8rem; color: var(--muted); margin: 8px 0; }
 
-/* Cards / Items */
 .list-container {
   display: flex;
   flex-direction: column;
@@ -288,7 +282,6 @@ main {
   cursor: pointer;
 }
 
-/* Camping Checklist row */
 .check-row {
   background: var(--surface);
   padding: 11px 12px;
@@ -315,7 +308,6 @@ main {
   accent-color: var(--success);
 }
 
-/* Card Group Box */
 .card-group {
   background: var(--surface);
   border-radius: var(--radius);
@@ -343,7 +335,6 @@ main {
 }
 .card-expense-row:last-child { border-bottom: none; }
 
-/* Lock Screen */
 .lock-box {
   background: var(--surface);
   padding: 28px 20px;
@@ -364,7 +355,6 @@ main {
   margin-top: 12px;
 }
 
-/* Bottom Navigation (3 abas) */
 .bottom-nav {
   position: fixed;
   bottom: 0;
@@ -394,7 +384,6 @@ main {
 .nav-item small { font-size: 0.72rem; font-weight: 600; }
 .nav-item.active { color: var(--accent); }
 
-/* Modal */
 .modal-backdrop {
   position: fixed;
   inset: 0;
