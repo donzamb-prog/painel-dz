@@ -95,7 +95,6 @@ const DEFAULT_DATA = {
   cofreNotasCriptografadas: null
 };
 
-// Estado global
 let state = loadState();
 let currentYear = 2026;
 let currentMonth = 12;
@@ -105,8 +104,8 @@ let arquivoDesbloqueado = false;
 let arquivoPinAtual = "";
 let cofreNotasCache = [];
 let syncTimer = null;
+let lastSyncError = "";
 
-// Garante integridade dos itens de camping mesmo após migração
 function normalizeCampingItems() {
   if (!Array.isArray(state.camping)) state.camping = [];
   state.camping.forEach((item, idx) => {
@@ -154,13 +153,26 @@ function setSyncStatus(status) {
   } else if (status === "ok") {
     badge.textContent = "☁️ Sincronizado";
     badge.style.background = "rgba(16, 185, 129, 0.35)";
+  } else if (status === "warn") {
+    badge.textContent = "⚠️ Falha sync";
+    badge.style.background = "rgba(245, 158, 11, 0.45)";
   } else if (status === "offline") {
     badge.textContent = "📴 Offline";
     badge.style.background = "rgba(239, 68, 68, 0.35)";
   }
 }
 
-let lastSyncError = "";
+async function verificarConfirmacaoSheets(expectedUpdatedAt) {
+  try {
+    const url = `${SHEETS_API_URL}?token=${encodeURIComponent(SHEETS_TOKEN)}&t=${Date.now()}`;
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return false;
+    const remote = await res.json();
+    return Boolean(remote && Number(remote.updatedAt || 0) >= Number(expectedUpdatedAt || 0));
+  } catch (_) {
+    return false;
+  }
+}
 
 async function pushToSheets() {
   if (!navigator.onLine) {
@@ -170,6 +182,8 @@ async function pushToSheets() {
   }
 
   setSyncStatus("saving");
+  const expectedUpdatedAt = Number(state.updatedAt || Date.now());
+  state.updatedAt = expectedUpdatedAt;
   const payload = JSON.stringify({ token: SHEETS_TOKEN, state });
 
   try {
@@ -186,8 +200,8 @@ async function pushToSheets() {
     try {
       json = JSON.parse(rawText);
     } catch (_) {
-      lastSyncError = `Resposta não-JSON (HTTP ${res.status}): ${rawText.slice(0, 120)}`;
-      setSyncStatus("offline");
+      lastSyncError = `Resposta não-JSON (HTTP ${res.status}): ${rawText.slice(0, 140)}`;
+      setSyncStatus("warn");
       return false;
     }
 
@@ -198,12 +212,12 @@ async function pushToSheets() {
     }
 
     lastSyncError = `Falha no Apps Script: ${JSON.stringify(json)}`;
-    setSyncStatus("offline");
+    setSyncStatus("warn");
     return false;
   } catch (e) {
     const msg = e && e.message ? String(e.message) : String(e);
 
-    // Em alguns cenários de redirect/CORS do Apps Script o POST grava, mas o navegador bloqueia a leitura
+    // Fallback no-cors: envia, mas exige confirmação via GET antes de marcar Sincronizado
     if (msg.includes("Failed to fetch") || msg.includes("NetworkError")) {
       try {
         await fetch(SHEETS_API_URL, {
@@ -213,21 +227,31 @@ async function pushToSheets() {
           body: payload,
           keepalive: true
         });
-        lastSyncError = "";
-        setSyncStatus("ok");
-        return true;
+
+        await new Promise(r => setTimeout(r, 1500));
+        const confirmado = await verificarConfirmacaoSheets(expectedUpdatedAt);
+        if (confirmado) {
+          lastSyncError = "";
+          setSyncStatus("ok");
+          return true;
+        }
+
+        lastSyncError = "POST enviado em no-cors, mas a planilha não confirmou o novo updatedAt.";
+        setSyncStatus("warn");
+        return false;
       } catch (e2) {
         lastSyncError = `Erro de rede/CORS no POST (fallback): ${e2 && e2.message ? e2.message : e2}`;
-        setSyncStatus("offline");
+        setSyncStatus("warn");
         return false;
       }
     }
 
     lastSyncError = `Erro de rede/CORS no POST: ${msg}`;
-    setSyncStatus("offline");
+    setSyncStatus("warn");
     return false;
   }
 }
+
 async function pullFromSheets(manual = false) {
   if (!navigator.onLine) {
     setSyncStatus("offline");
@@ -237,11 +261,18 @@ async function pullFromSheets(manual = false) {
   setSyncStatus("loading");
   try {
     const url = `${SHEETS_API_URL}?token=${encodeURIComponent(SHEETS_TOKEN)}&t=${Date.now()}`;
-    const res = await fetch(url);
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) {
+      lastSyncError = `HTTP ${res.status} ao ler planilha.`;
+      setSyncStatus("warn");
+      if (manual) alert(lastSyncError);
+      return;
+    }
     const remoteState = await res.json();
 
     if (remoteState && remoteState.erro) {
-      setSyncStatus("offline");
+      lastSyncError = remoteState.erro;
+      setSyncStatus("warn");
       if (manual) alert("Erro de permissão na planilha: " + remoteState.erro);
       return;
     }
@@ -273,23 +304,23 @@ async function pullFromSheets(manual = false) {
       const ok = await pushToSheets();
       if (manual) {
         alert(ok
-          ? "Dados locais enviados para a planilha!"
-          : `Não foi possível enviar para a planilha.\nDetalhe: ${lastSyncError}`
+          ? "Dados locais enviados e confirmados na planilha!"
+          : `Não foi possível confirmar o envio.\nDetalhe: ${lastSyncError}`
         );
       }
     } else {
-      // Se o usuário forçou manualmente e o timestamp está igual, tenta enviar o estado atual
       const ok = await pushToSheets();
       if (manual) {
         alert(ok
           ? "Sincronização confirmada com a planilha!"
-          : `Timestamps iguais, mas o envio falhou.\nDetalhe: ${lastSyncError}`
+          : `Falha ao confirmar envio.\nDetalhe: ${lastSyncError}`
         );
       }
     }
   } catch (e) {
-    setSyncStatus("offline");
-    if (manual) alert(`Erro ao buscar da planilha: ${e && e.message ? e.message : e}`);
+    lastSyncError = e && e.message ? e.message : String(e);
+    setSyncStatus("warn");
+    if (manual) alert(`Erro ao buscar da planilha: ${lastSyncError}`);
   }
 }
 
@@ -742,7 +773,7 @@ window.deleteCarro = function(id) {
   renderCarro();
 };
 
-// ==================== MÓDULO 4: CAMPING CHECKLIST (CORRIGIDO) ====================
+// ==================== MÓDULO 4: CAMPING CHECKLIST ====================
 function renderCamping() {
   normalizeCampingItems();
   const termo = (document.getElementById("buscaCamping").value || "").trim().toLowerCase();
@@ -923,7 +954,6 @@ document.getElementById("btnUnlockArquivo").onclick = async () => {
   }
 };
 
-// Permite desbloquear apertando Enter no campo do PIN
 document.getElementById("inputPinArquivo").addEventListener("keydown", e => {
   if (e.key === "Enter") document.getElementById("btnUnlockArquivo").click();
 });
@@ -1025,21 +1055,26 @@ window.exportBackup = function() {
   a.click();
 };
 
-window.importBackup = function(ev) {
+window.importBackup = async function(ev) {
   const file = ev.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = e => {
+  reader.onload = async e => {
     try {
       const imported = JSON.parse(e.target.result);
       if (!imported.contasFixas || !imported.camping) throw new Error("Arquivo inválido");
       state = imported;
       normalizeCampingItems();
-      saveState();
+      state.updatedAt = Date.now();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       arquivoDesbloqueado = false;
       closeModal();
       renderAll();
-      alert("Backup restaurado e enviado para a planilha!");
+      const ok = await pushToSheets();
+      alert(ok
+        ? "Backup restaurado e confirmado na planilha!"
+        : `Backup salvo localmente, mas falhou ao confirmar na planilha.\nDetalhe: ${lastSyncError}`
+      );
     } catch (err) {
       alert("Erro ao ler o arquivo de backup.");
     }
