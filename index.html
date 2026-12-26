@@ -53,6 +53,7 @@
 
     <!-- ABA 3: ARQUIVO PROTEGIDO (CONTAS, CARTÕES E NOTAS) -->
     <section id="tab-arquivo" class="tab-view">
+      <!-- Tela de Bloqueio por PIN -->
       <div id="arquivoLockScreen" class="lock-box">
         <div class="lock-icon">📁</div>
         <h2>Arquivo Pessoal</h2>
@@ -61,6 +62,7 @@
         <button id="btnUnlockArquivo" class="btn-primary full-width">Acessar</button>
       </div>
 
+      <!-- Conteúdo Desbloqueado com 3 Sub-abas -->
       <div id="arquivoUnlockedScreen" class="hidden">
         <div class="sub-tabs-bar">
           <div class="sub-tabs">
@@ -71,6 +73,7 @@
           <button id="btnLockArquivo" class="btn-secondary btn-sm" title="Bloquear acesso">🔒</button>
         </div>
 
+        <!-- SUB-ABA 1: CONTAS MENSAIS -->
         <div id="subtab-contas" class="subtab-view active">
           <div class="month-bar">
             <button id="prevMonth" class="nav-arrow">◀</button>
@@ -106,6 +109,7 @@
           <div id="listaContas" class="list-container"></div>
         </div>
 
+        <!-- SUB-ABA 2: CARTÕES DE CRÉDITO -->
         <div id="subtab-cartoes" class="subtab-view">
           <div class="month-bar">
             <button id="prevMonthCard" class="nav-arrow">◀</button>
@@ -121,6 +125,7 @@
           <div id="listaCartoes" class="list-container"></div>
         </div>
 
+        <!-- SUB-ABA 3: NOTAS PROTEGIDAS -->
         <div id="subtab-notas" class="subtab-view">
           <div class="section-header">
             <h2>Anotações & Acessos</h2>
@@ -133,6 +138,7 @@
     </section>
   </main>
 
+  <!-- NAVEGAÇÃO INFERIOR (3 ABAS DISCRETAS) -->
   <nav class="bottom-nav">
     <button class="nav-item active" data-tab="carro">
       <span>🚗</span>
@@ -148,6 +154,7 @@
     </button>
   </nav>
 
+  <!-- MODAL GENÉRICO -->
   <div id="modalBackdrop" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-header">
