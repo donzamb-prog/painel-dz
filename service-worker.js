@@ -1,4 +1,4 @@
-const CACHE_NAME = "dz-gestao-cache-v5";
+const CACHE_NAME = "dz-gestao-cache-v6";
 const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./robots.txt"];
 
 self.addEventListener("install", e => {
