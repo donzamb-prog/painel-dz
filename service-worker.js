@@ -1,8 +1,8 @@
-const CACHE_NAME = "painel-dz-v4";
+const CACHE_NAME = "painel-dz-v5";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css",
+  "./style.css",
   "./app.js",
   "./manifest.json"
 ];
@@ -38,8 +38,13 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Network-first para HTML e JS para pegar atualizações do GitHub Pages
-  if (req.mode === "navigate" || url.pathname.endsWith(".js") || url.pathname.endsWith(".html")) {
+  // Network-first para HTML, JS e CSS para pegar atualizações do GitHub Pages
+  if (
+    req.mode === "navigate" ||
+    url.pathname.endsWith(".js") ||
+    url.pathname.endsWith(".html") ||
+    url.pathname.endsWith(".css")
+  ) {
     event.respondWith(
       fetch(req)
         .then(res => {
@@ -52,7 +57,6 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Cache-first para demais arquivos estáticos
   event.respondWith(
     caches.match(req).then(cached => cached || fetch(req))
   );
